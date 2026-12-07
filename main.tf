@@ -54,9 +54,9 @@ locals {
       requires_session                        = lookup(queue, "requires_session", false)
       default_message_ttl                     = lookup(queue, "default_message_ttl", "P14D")
       dead_lettering_on_message_expiration    = lookup(queue, "dead_lettering_on_message_expiration", false)
-      enable_batched_operations               = lookup(queue, "enable_batched_operations", true)
-      enable_express                          = lookup(queue, "enable_express", false)
-      enable_partitioning                     = lookup(queue, "enable_partitioning", false)
+      batched_operations_enabled              = lookup(queue, "batched_operations_enabled", true)
+      express_enabled                         = lookup(queue, "express_enabled", false)
+      partitioning_enabled                    = lookup(queue, "partitioning_enabled", false)
       max_delivery_count                      = lookup(queue, "max_delivery_count", 10)
       status                                  = lookup(queue, "status", "Active")
       forward_to                              = lookup(queue, "forward_to", null)
@@ -95,7 +95,7 @@ locals {
         dead_lettering_on_message_expiration      = lookup(subscription, "dead_lettering_on_message_expiration", false)
         dead_lettering_on_filter_evaluation_error = lookup(subscription, "dead_lettering_on_filter_evaluation_error", true)
         default_message_ttl                       = lookup(subscription, "default_message_ttl", "P14D")
-        enable_batched_operations                 = lookup(subscription, "enable_batched_operations", true)
+        batched_operations_enabled                = lookup(subscription, "batched_operations_enabled", true)
         requires_session                          = lookup(subscription, "requires_session", false)
         forward_dead_lettered_messages_to         = lookup(subscription, "forward_dead_lettered_messages_to", null)
         status                                    = lookup(subscription, "status", "Active")
@@ -218,6 +218,9 @@ resource "azurerm_servicebus_queue" "this" {
   requires_session                        = each.value.requires_session
   default_message_ttl                     = each.value.default_message_ttl
   dead_lettering_on_message_expiration    = each.value.dead_lettering_on_message_expiration
+  batched_operations_enabled              = each.value.batched_operations_enabled
+  express_enabled                         = each.value.express_enabled
+  partitioning_enabled                    = each.value.partitioning_enabled
   max_delivery_count                      = each.value.max_delivery_count
   status                                  = each.value.status
   forward_to                              = each.value.forward_to
@@ -281,6 +284,7 @@ resource "azurerm_servicebus_subscription" "this" {
   dead_lettering_on_message_expiration      = each.value.dead_lettering_on_message_expiration
   dead_lettering_on_filter_evaluation_error = each.value.dead_lettering_on_filter_evaluation_error
   default_message_ttl                       = each.value.default_message_ttl
+  batched_operations_enabled                = each.value.batched_operations_enabled
   requires_session                          = each.value.requires_session
   forward_dead_lettered_messages_to         = each.value.forward_dead_lettered_messages_to
   status                                    = each.value.status
@@ -371,20 +375,18 @@ resource "azurerm_private_dns_zone" "this" {
 resource "azurerm_private_dns_zone_virtual_network_link" "this" {
   count = var.enable_private_endpoint && var.create_private_dns_zone ? 1 : 0
 
-  name                  = "${local.servicebus_name}-dns-link"
-  resource_group_name   = local.resource_group_name
-  private_dns_zone_name = azurerm_private_dns_zone.this[0].name
-  virtual_network_id    = var.private_dns_zone_virtual_network_id
-  registration_enabled  = false
-  tags                  = local.tags
+  name                 = "${local.servicebus_name}-dns-link"
+  private_dns_zone_id  = azurerm_private_dns_zone.this[0].id
+  virtual_network_id   = var.private_dns_zone_virtual_network_id
+  registration_enabled = false
+  tags                 = local.tags
 }
 
 resource "azurerm_private_dns_a_record" "this" {
   count = var.enable_private_endpoint && var.create_private_dns_zone ? 1 : 0
 
   name                = local.servicebus_name
-  zone_name           = azurerm_private_dns_zone.this[0].name
-  resource_group_name = local.resource_group_name
+  private_dns_zone_id = azurerm_private_dns_zone.this[0].id
   ttl                 = 300
   records             = [azurerm_private_endpoint.this["namespace"].private_service_connection[0].private_ip_address]
 
@@ -408,11 +410,10 @@ resource "azurerm_monitor_diagnostic_setting" "this" {
     }
   }
 
-  dynamic "metric" {
-    for_each = var.diagnostic_settings.metrics
+  dynamic "enabled_metric" {
+    for_each = [for m in var.diagnostic_settings.metrics : m if m.enabled]
     content {
-      category = metric.value.category
-      enabled  = metric.value.enabled
+      category = enabled_metric.value.category
     }
   }
 }

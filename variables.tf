@@ -72,12 +72,12 @@ variable "zone_redundant" {
 }
 
 variable "minimum_tls_version" {
-  description = "Minimum TLS version (1.0, 1.1, 1.2)"
+  description = "Minimum TLS version (azurerm 5.x only accepts 1.2)"
   type        = string
   default     = "1.2"
   validation {
-    condition     = contains(["1.0", "1.1", "1.2"], var.minimum_tls_version)
-    error_message = "Minimum TLS version must be 1.0, 1.1, or 1.2"
+    condition     = contains(["1.2"], var.minimum_tls_version)
+    error_message = "Minimum TLS version must be 1.2 (azurerm provider 5.x no longer accepts 1.0 or 1.1)"
   }
 }
 
@@ -162,9 +162,9 @@ variable "queues" {
     requires_session                        = optional(bool, false)
     default_message_ttl                     = optional(string, "P14D")
     dead_lettering_on_message_expiration    = optional(bool, false)
-    enable_batched_operations               = optional(bool, true)
-    enable_express                          = optional(bool, false)
-    enable_partitioning                     = optional(bool, false)
+    batched_operations_enabled              = optional(bool, true)
+    express_enabled                         = optional(bool, false)
+    partitioning_enabled                    = optional(bool, false)
     max_delivery_count                      = optional(number, 10)
     status                                  = optional(string, "Active")
     forward_to                              = optional(string, null)
@@ -225,7 +225,7 @@ variable "topics" {
       dead_lettering_on_message_expiration      = optional(bool, false)
       dead_lettering_on_filter_evaluation_error = optional(bool, true)
       default_message_ttl                       = optional(string, "P14D")
-      enable_batched_operations                 = optional(bool, true)
+      batched_operations_enabled                = optional(bool, true)
       requires_session                          = optional(bool, false)
       forward_dead_lettered_messages_to         = optional(string, null)
       status                                    = optional(string, "Active")
